@@ -7,11 +7,14 @@ description: >-
   or bookmarks, produces only the Review section (correctness, clarity,
   scope/granularity, prioritized blocking/non-blocking findings, and an
   accept/decline decision).
+disable-model-invocation: true
 ---
 
 # Change / PR Review
 
 Review a pull request, `jj` revision, or `jj` bookmark.
+
+If no context is given, run `jj log` to identify the latest changes for review.
 
 ## Gathering Change Context
 
