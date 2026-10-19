@@ -4,6 +4,8 @@ set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+errors=0
+
 # link SRC DEST: make DEST a symlink to SRC. Refuses to overwrite real files.
 link() {
     local src="$1" dest="$2"
@@ -13,7 +15,8 @@ link() {
     fi
     if [[ -e "$dest" || -L "$dest" ]]; then
         echo "error: $dest already exists; move it away first" >&2
-        return 1
+        errors=1
+        return 0
     fi
     mkdir -p "$(dirname "$dest")"
     ln -s "$src" "$dest"
@@ -34,3 +37,5 @@ if [[ "${domain,,}" == *.com || "${host,,}" == *.com ]]; then
 else
     link "$repo/pi" "$HOME/.pi"
 fi
+
+exit "$errors"
