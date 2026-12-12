@@ -136,6 +136,19 @@ Each revision block gets a `jj--revision' overlay property holding a
   "Normal hook run after a synchronous `jj' command succeeds.
 Functions are called with `default-directory' set to the repository root.")
 
+(defun jj--exec (root &rest args)
+  "Run `jj' with ARGS in ROOT and return whether it succeeded.
+
+Show the command output as a message and save it in `jj--last-output'."
+  (with-temp-buffer
+    (let* ((status (apply #'jj--call root (list (current-buffer) t) args))
+           (output (string-trim
+                    (ansi-color-filter-apply (buffer-string)))))
+      (setq jj--last-output output)
+      (unless (string-empty-p output)
+        (message "%s" output))
+      (eql 0 status))))
+
 (defun jj--run (&rest args)
   "Run `jj' with ARGS and return whether it succeeded.
 
@@ -143,18 +156,11 @@ Show the command output as a message and refresh the log on success.
 The output is also saved in `jj--last-output'."
   (let ((root (or (jj--root)
                   (user-error "Not inside a Jujutsu repository"))))
-    (with-temp-buffer
-      (let* ((status (apply #'jj--call root (list (current-buffer) t) args))
-             (output (string-trim
-                      (ansi-color-filter-apply (buffer-string)))))
-        (setq jj--last-output output)
-        (unless (string-empty-p output)
-          (message "%s" output))
-        (when (eql 0 status)
-          (jj-log)
-          (let ((default-directory (file-name-as-directory root)))
-            (run-hooks 'jj-after-run-hook))
-          t)))))
+    (when (apply #'jj--exec root args)
+      (jj-log)
+      (let ((default-directory (file-name-as-directory root)))
+        (run-hooks 'jj-after-run-hook))
+      t)))
 
 (defun jj--run-on-change-id (change-id &rest args)
   "Run `jj' with ARGS followed by CHANGE-ID and return whether it succeeded.
@@ -380,11 +386,15 @@ for the remote."
 (defvar-local jj-diff--from nil
   "Revision the current `jj-diff-mode' buffer diffs from, or nil for its parent.")
 
-(defun jj-diff--fill (directory change-id &optional from)
+(defvar-local jj-diff--working-copy-p nil
+  "Non-nil if the revision rendered in this `jj-diff-mode' buffer is `@'.")
+
+(defun jj-diff--fill (directory change-id &optional from working-copy-p)
   "Render the diff of CHANGE-ID into the current buffer.
 
 DIRECTORY is the working directory for the jj repo or nil to use
-`default-directory'.
+`default-directory'.  WORKING-COPY-P records whether CHANGE-ID is the
+current working copy.
 
 Show `jj diff --git -r CHANGE-ID', or `jj diff --git --from FROM --to
 CHANGE-ID' when FROM is non-nil.  Return the process exit status.  The
@@ -401,6 +411,7 @@ output is uncolored so that `diff-mode' can font-lock it."
     (setq-local default-directory root)
     (setq-local jj-diff--revision change-id)
     (setq-local jj-diff--from from)
+    (setq-local jj-diff--working-copy-p working-copy-p)
     (setq-local header-line-format
                 (when from (format "Diff from %s to %s" from change-id)))
     (let ((status (apply #'jj--call root (list (current-buffer) t)
@@ -415,7 +426,8 @@ output is uncolored so that `diff-mode' can font-lock it."
       (when (eql 0 status)
         (overlay-put (make-overlay (point-min) (point-max))
                      'jj--revision
-                     (jj--make-revision :change-id change-id)))
+                     (jj--make-revision :change-id change-id
+                                        :current-working-copy-p working-copy-p)))
       (font-lock-ensure)
       (goto-char (point-min))
       status)))
@@ -423,7 +435,7 @@ output is uncolored so that `diff-mode' can font-lock it."
 (defun jj-diff--refresh ()
   "Re-render the diff buffer for `jj-diff--revision'."
   (interactive)
-  (jj-diff--fill nil jj-diff--revision jj-diff--from))
+  (jj-diff--fill nil jj-diff--revision jj-diff--from jj-diff--working-copy-p))
 
 (defvar jj-diff-mode-map
   (let ((map (make-sparse-keymap))
@@ -447,15 +459,18 @@ output is uncolored so that `diff-mode' can font-lock it."
   (setq-local revert-buffer-function
               (lambda (_ignore-auto _noconfirm) (jj-diff--refresh))))
 
-(defun jj-diff--show (change-id &optional from)
-  "Show the diff of CHANGE-ID, optionally from FROM, in the diff buffer.
+(defun jj-diff--show (revision &optional from)
+  "Show the diff of REVISION, optionally from FROM, in the diff buffer.
 
 See `jj-diff--fill'."
   (let ((dir    default-directory)
         (buffer (get-buffer-create jj-diff-buffer-name)))
     (with-current-buffer buffer
       (jj-diff-mode)
-      (let ((status (jj-diff--fill dir change-id from)))
+      (let ((status (jj-diff--fill dir
+                                   (jj--revision-change-id revision)
+                                   from
+                                   (jj--revision-current-working-copy-p revision))))
         (unless (eql 0 status)
           (message "jj diff exited with status %s" status))))
     (pop-to-buffer buffer)))
@@ -466,7 +481,7 @@ See `jj-diff--fill'."
   (interactive)
   (let ((revision (or (jj--revision-at-point)
                       (user-error "No revision at point"))))
-    (jj-diff--show (jj--revision-change-id revision))))
+    (jj-diff--show revision)))
 
 (defun jj--read-revision (prompt)
   "Read a revision with PROMPT, completing over bookmarks and common revsets.
@@ -493,7 +508,7 @@ revsets."
      (list (jj--read-revision "Diff from"))))
   (let ((revision (or (jj--revision-at-point)
                       (user-error "No revision at point"))))
-    (jj-diff--show (jj--revision-change-id revision) from)))
+    (jj-diff--show revision from)))
 
 (defun jj-diff-squash ()
   "Squash the revision shown in this `jj-diff-mode' buffer into its parent.
@@ -539,6 +554,9 @@ Signal a `user-error' if the command fails."
 (defvar-local jj-describe--revision nil
   "Change id of the revision described in the current `jj-describe-mode' buffer.")
 
+(defvar-local jj-describe--working-copy-p nil
+  "Non-nil if the revision described in this `jj-describe-mode' buffer is `@'.")
+
 (defvar jj-describe-mode-map
   (let ((map (make-sparse-keymap)))
     (define-key map (kbd "C-c C-c") #'jj-describe-commit)
@@ -555,7 +573,9 @@ Lines starting with \"JJ:\" are removed when committing.
   (setq-local fill-column 72)
   (setq-local header-line-format
               (substitute-command-keys
-               "\\<jj-describe-mode-map>\\[jj-describe-commit]: commit, \\[jj-describe-abort]: abort")))
+               (concat "\\<jj-describe-mode-map>\\[jj-describe-commit]: describe"
+                       " (\\<global-map>\\[universal-argument]: +new),"
+                       " \\<jj-describe-mode-map>\\[jj-describe-abort]: abort"))))
 
 (defun jj-describe--insert-trailer (change-id)
   "Insert the \"JJ:\" comment trailer for CHANGE-ID at point."
@@ -572,12 +592,14 @@ Lines starting with \"JJ:\" are removed when committing.
 ;;;###autoload
 (defun jj-describe ()
   "Edit the description of the revision at point.
-The description opens in a `jj-describe-mode' buffer; commit it with
-\\<jj-describe-mode-map>\\[jj-describe-commit] or abort with \\[jj-describe-abort]."
+The description opens in a `jj-describe-mode' buffer; save it with
+\\<jj-describe-mode-map>\\[jj-describe-commit] (with a prefix argument, also create a new revision on
+top) or abort with \\[jj-describe-abort]."
   (interactive)
   (let* ((revision (or (jj--revision-at-point)
                        (user-error "No revision at point")))
          (change-id (jj--revision-change-id revision))
+         (working-copy-p (jj--revision-current-working-copy-p revision))
          (root (file-name-as-directory (jj--root)))
          (description (string-trim-right (jj--description change-id)))
          (buffer (get-buffer-create jj-describe-buffer-name)))
@@ -586,6 +608,7 @@ The description opens in a `jj-describe-mode' buffer; commit it with
       (erase-buffer)
       (setq-local default-directory root)
       (setq-local jj-describe--revision change-id)
+      (setq-local jj-describe--working-copy-p working-copy-p)
       (insert description "\n\n")
       (jj-describe--insert-trailer change-id)
       (set-buffer-modified-p nil)
@@ -605,16 +628,29 @@ The description opens in a `jj-describe-mode' buffer; commit it with
   "Return non-nil if the current `jj-describe-mode' buffer has no description."
   (string-empty-p (jj-describe--message)))
 
-(defun jj-describe-commit ()
+(defun jj-describe-commit (&optional arg)
   "Set the description of the revision to the contents of this buffer.
 
-On success, kill the buffer."
-  (interactive)
+With prefix argument ARG, also create a new revision on top of it: use
+`jj commit' when describing the working copy, or `jj describe' followed
+by `jj new' otherwise.  On success, kill the buffer."
+  (interactive "P")
   (unless jj-describe--revision
     (user-error "No revision in this buffer"))
-  (let ((buffer (current-buffer)))
-    (when (jj--run-on-change-id jj-describe--revision
-                                "describe" "-m" (jj-describe--message) "-r")
+  (let ((buffer (current-buffer))
+        (change-id jj-describe--revision)
+        (working-copy-p jj-describe--working-copy-p)
+        (message (jj-describe--message))
+        (default-directory default-directory))
+    (when (cond
+           ((not arg)
+            (jj--run-on-change-id change-id "describe" "-m" message "-r"))
+           (working-copy-p
+            (jj--run "commit" "-m" message))
+           (t
+            (and (jj--exec default-directory
+                           "describe" "-m" message "-r" change-id)
+                 (jj--run-on-change-id change-id "new" "-r"))))
       (kill-buffer buffer))))
 
 (defun jj-describe-abort ()
