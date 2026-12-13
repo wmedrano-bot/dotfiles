@@ -307,6 +307,7 @@
         :family "Iosevka Term Extended"
         :box (:line-width 3 :color "white")))))
   :bind (("M-o" . ace-window)
+         ("M-O" . delete-other-windows)
          ("C-c w" . ace-window)))
 
 (use-package ace-window-posframe
