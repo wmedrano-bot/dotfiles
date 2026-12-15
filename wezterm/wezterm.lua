@@ -2,6 +2,8 @@ local wezterm = require 'wezterm'
 local config = wezterm.config_builder()
 
 config.front_end = 'WebGpu'
+-- Avoid targeting unused iGPUs. All my setups are either single GPU or an unused iGPU.
+config.webgpu_power_preference = 'HighPerformance'
 
 -- Start with a maximized window.
 wezterm.on('gui-startup', function(cmd)
