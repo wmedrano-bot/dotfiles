@@ -523,7 +523,8 @@
   :bind (:map eglot-mode-map
               ("C-c e a" . eglot-code-actions)
               ("C-c e r" . eglot-rename)
-              ("C-c e t" . eglot-momentary-inlay-hints)))
+              ("C-c e t" . eglot-momentary-inlay-hints))
+  :custom (eglot-extend-to-xref t))
 
 (use-package eglot-extras
   :load-path "user-lisp"
