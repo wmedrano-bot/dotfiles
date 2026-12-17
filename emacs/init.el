@@ -176,9 +176,12 @@
       (keymap-set map "l" evil-inner-text-objects-map))
     ;; Use Emacs's F3 and F4 for keyboard macros.
     (keymap-unset evil-normal-state-map "q")
-    ;; Let underlying mode bindings for RET (e.g., diff-goto-source) work in motion state.
+    ;; Let underlying mode bindings for RET (e.g., diff-goto-source) work in
+    ;; motion state.
     (keymap-unset evil-motion-state-map "RET")
     (keymap-set evil-normal-state-map "RET" #'consult-imenu)
+    (keymap-set evil-motion-state-map "/" #'consult-line)
+    (keymap-set evil-motion-state-map "?" #'consult-line-multi)
     (evil-set-initial-state 'compilation-mode 'emacs)
     (evil-set-initial-state 'rg-mode 'emacs)
     (evil-set-initial-state 'jj-log-mode 'emacs)
@@ -359,7 +362,7 @@
 (use-package consult
   :defer 1
   :ensure t
-  :commands (consult-flymake)
+  :commands (consult-flymake consult-line consult-line-multi)
   :bind
   (("C-x b" . consult-buffer)
    ("C-x 4 b" . consult-buffer-other-window)
