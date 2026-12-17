@@ -149,7 +149,7 @@
     :functions (evil-next-line evil-previous-line evil-forward-char
                 evil-forward-word-end evil-insert evil-mode
                 evil-set-initial-state evil-change-state
-                jj-describe-empty-p)
+                jj-describe-empty-p consult-imenu)
     :preface
     (defun evil-jj-describe-setup ()
       "Start `jj-describe' in insert state when the description is empty."
@@ -176,8 +176,9 @@
       (keymap-set map "l" evil-inner-text-objects-map))
     ;; Use Emacs's F3 and F4 for keyboard macros.
     (keymap-unset evil-normal-state-map "q")
-    ;; Let underlying mode bindings for RET (e.g., follow link, diff-goto-source) work.
+    ;; Let underlying mode bindings for RET (e.g., diff-goto-source) work in motion state.
     (keymap-unset evil-motion-state-map "RET")
+    (keymap-set evil-normal-state-map "RET" #'consult-imenu)
     (evil-set-initial-state 'compilation-mode 'emacs)
     (evil-set-initial-state 'rg-mode 'emacs)
     (evil-set-initial-state 'jj-log-mode 'emacs)
