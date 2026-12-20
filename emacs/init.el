@@ -126,8 +126,8 @@
                "j" 'jj
                "w" 'ace-window
                "s l" 'consult-line
-               "s r" 'consult-ripgrep
-               "s R" 'rg
+               "s r" 'rg
+               "s s" 'consult-ripgrep
                "s o" 'occur)))
     ;; Look up each prefix in the current buffer to include mode-specific keys.
     (dolist (binding '(("a" . "C-c a") ("e" . "C-c e") ("p" . "C-x p")))
