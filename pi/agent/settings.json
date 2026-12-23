@@ -4,13 +4,11 @@
   "defaultProvider": "opencode-go",
   "defaultModel": "deepseek-v4.1-flash",
   "modelThinkingLevels": {
-    "dumile/qwen-flash-next": "medium",
     "opencode-go/deepseek-v4.1-flash": "medium",
     "openai/gpt-6.1-sol": "high"
   },
   "enabledModels": [
     "opencode-go/deepseek-v4.1-flash",
-    "dumile/qwen-flash-next",
     "openai/gpt-6.1-sol"
   ]
 }
